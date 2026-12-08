@@ -1,0 +1,8 @@
+/home/coal/Documents/ECE3710Final/Inc/core_cm4.h:1626:22:NVIC_EnableIRQ	16	static
+/home/coal/Documents/ECE3710Final/Inc/core_cm4.h:1698:22:NVIC_SetPriority	16	static
+/home/coal/Documents/ECE3710Final/Src/main.c:15:6:USART1_Init	8	static
+/home/coal/Documents/ECE3710Final/Src/main.c:50:6:USART1_WriteChar	16	static
+/home/coal/Documents/ECE3710Final/Src/main.c:55:6:USART1_WriteString	16	static
+/home/coal/Documents/ECE3710Final/Src/main.c:59:6:USART1_IRQHandler	4	static
+/home/coal/Documents/ECE3710Final/Src/main.c:66:6:SystemClock_HSI16	4	static
+/home/coal/Documents/ECE3710Final/Src/main.c:71:5:main	8	static
