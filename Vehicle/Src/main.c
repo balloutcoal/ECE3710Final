@@ -51,26 +51,51 @@ void Motors_GPIO_Init(void){
 }
 
 void USART1_Init(void){
+    //enable gpio
     RCC->AHB2ENR |= RCC_AHB2ENR_GPIOAEN;
-    RCC->APB2ENR |= RCC_APB2ENR_USART1EN;
-
-    /* Select HSI16 as USART1 clock source */
+    RCC->APB2ENR |= RCC_APB2ENR_USART1EN; //find value
+    
     RCC->CCIPR &= ~RCC_CCIPR_USART1SEL;
     RCC->CCIPR |= RCC_CCIPR_USART1SEL_1;
-
-    /* PA9 (TX), PA10 (RX) -> AF7 */
+    
+    //configure pa9 and pa10 to alternate function mode
     GPIOA->MODER &= ~(GPIO_MODER_MODE9 | GPIO_MODER_MODE10);
-    GPIOA->MODER |=  (GPIO_MODER_MODE9_1 | GPIO_MODER_MODE10_1);
+    GPIOA->MODER |= (GPIO_MODER_MODE9_1 | GPIO_MODER_MODE10_1);
+    
+    //set high speed to pins
+    //i don't think these values are defined so look in userref
     GPIOA->OSPEEDR |= (GPIO_OSPEEDR_OSPEED9 | GPIO_OSPEEDR_OSPEED10);
-    GPIOA->AFR[1] &= ~0x00000FF0U;
-    GPIOA->AFR[1] |=  0x00000770U;
+    
+    //set suart1
+    GPIOA->AFR[1] &= ~0x00000FF0;
+    GPIOA->AFR[1] |= 0x00000770;
+	
+    USART1->CR1 &= ~USART_CR1_UE;
+    USART1->CR1 &= ~USART_CR1_M;
+    USART1->CR2 &= ~USART_CR2_STOP;
+    USART1->CR1 &= ~USART_CR1_PCE;
+    USART1->CR1 &= ~USART_CR1_OVER8;
+    
+    //BRR = f_CLK / Baud
+    //USART1->BRR = 16000000U / 38400U; // This enables 38400 baud rate for AT commands
+    USART1->BRR = 1667; // 9600 baud rate
+		
 
-    USART1->BRR = 16000000U / 9600U;
-    USART1->CR1 |= (USART_CR1_TE | USART_CR1_RE | USART_CR1_RXNEIE);
-    USART1->CR1 |= USART_CR1_UE;
+    //enable transmit, recieve, and not ready interrupts
+    USART1->CR1 |= (USART_CR1_TE | USART_CR1_RE);
+    USART1->CR1 |= USART_CR1_RXNEIE;
+    //USART1->CR1 &= ~USART_CR1_TXEIE;
+    
 
+    //enable usart1 interrupt in nvic
     NVIC_SetPriority(USART1_IRQn, 1);
     NVIC_EnableIRQ(USART1_IRQn);
+		
+    //en usart1
+    USART1->CR1 |= USART_CR1_UE;
+    while((USART1->ISR & USART_ISR_TEACK) == 0);
+    while((USART1->ISR & USART_ISR_REACK) == 0);
+    
 }
 
 void USART1_WriteChar(char c){
