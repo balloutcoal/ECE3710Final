@@ -309,7 +309,7 @@ int main(void){
 	GPIOB->AFR[0] &= 0x00FFFFFF;
 	GPIOB->AFR[0] |= 0x44000000;
 	
-	GPIOA->MODER &= 0xFFFFFF0F;
+	GPIOA->MODER &= 0xFF3FFF0F;
 	GPIOA->MODER |= 0x000000A0;
 	GPIOA->AFR[0] |= 0x7700;
 	GPIOA->OSPEEDR |= 0xF0;
@@ -376,7 +376,6 @@ int main(void){
 		} else {
 			convertedData[3] = 0;
 		}
-		//convertedData[3] = (double)((180/3.1415)*atan((chuckData[2]-512)/sqrt(pow(chuckData[3]-512,2)+pow(chuckData[4]-512,2))));
 		
 		if(chuckData[4]<482 && chuckData[4] > 0){
 			convertedData[4] = 1;
@@ -409,11 +408,14 @@ int main(void){
 		}
 		
 		sendByte += (convertedData[3] & 0b11) << 3;
-		sendByte += (convertedData[5] & 0b1) << 4;
-		sendByte += (convertedData[6] & 0b1) << 5;
+		sendByte += (convertedData[5] & 0b1) << 5;
+		sendByte += (convertedData[6] & 0b1) << 6;
 		
-		while(!(USART1->ISR & USART_ISR_TXE)); //wait until transmit is empty
-    USART1->TDR = sendByte;
+		while(!(USART1->ISR & USART_ISR_TXE))
+			; //wait until transmit is empty
+		if(GPIOA->IDR & GPIO_IDR_ID11){
+			USART1->TDR = sendByte;
+		}
 		
 	};
 }

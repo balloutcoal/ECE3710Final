@@ -8,7 +8,7 @@
       - Stepper 2 (claw): PC4-PC7 
 */
 
-#define STM32L476xx
+//#define STM32L476xx
 #include "stm32l476xx.h"
 #include <stdint.h>
 
@@ -59,7 +59,7 @@ void USART1_Init(void){
     RCC->CCIPR |= RCC_CCIPR_USART1SEL_1;
     
     //configure pa9 and pa10 to alternate function mode
-    GPIOA->MODER &= ~(GPIO_MODER_MODE9 | GPIO_MODER_MODE10);
+    GPIOA->MODER &= ~(GPIO_MODER_MODE9 | GPIO_MODER_MODE10 | GPIO_MODER_MODE11);
     GPIOA->MODER |= (GPIO_MODER_MODE9_1 | GPIO_MODER_MODE10_1);
     
     //set high speed to pins
@@ -130,24 +130,24 @@ void Release_Claw(void){
 }
 
 void Execute_Command(uint8_t cmd){
-    uint8_t drive_bits = cmd & 0x07U;         // bits [2:0]
-    uint8_t arm_bits   = (cmd >> 3) & 0x03U;  // bits [4:3]
-    uint8_t claw_bits  = (cmd >> 5) & 0x03U;  // bits [6:5]
+    uint8_t drive_bits = cmd & 0x07;         // bits [2:0]
+    uint8_t arm_bits   = (cmd >> 3) & 0x03;  // bits [4:3]
+    uint8_t claw_bits  = (cmd >> 5) & 0x03;  // bits [6:5]
 
     /*Drive wheels (PB0..PB3) */
     GPIOB->ODR &= ~DRIVE_MASK;
     switch(drive_bits){
-        case 0x01U: // forward: right CW, left CCW
-            GPIOB->ODR |= ((1U << 0) | (1U << 3));
-            break;
-        case 0x02U: // backward: right CCW, left CW
-            GPIOB->ODR |= ((1U << 1) | (1U << 2));
-            break;
-        case 0x03U: // rotate right: right CCW, left CCW
+        case 0x01U: // backward: right CCW, left CW
             GPIOB->ODR |= ((1U << 1) | (1U << 3));
             break;
-        case 0x04U: // rotate left: right CW, left CW
+				case 0x02U: // forward: right CW, left CCW
             GPIOB->ODR |= ((1U << 0) | (1U << 2));
+            break;
+        case 0x03U: // rotate left: right CW, left CW
+            GPIOB->ODR |= ((1U << 0) | (1U << 3));
+            break;
+				case 0x04U: // rotate right: right CCW, left CCW
+            GPIOB->ODR |= ((1U << 1) | (1U << 2));
             break;
         case 0x00U:
         default:
@@ -199,9 +199,12 @@ int main(void){
     USART1_Init();
 
     while(1){
-        if(data_flag){
+        if(data_flag) {//if data and connected
             data_flag = 0U;
             Execute_Command(bt_rx_byte);
-        }
+        } 
+				if (!(GPIOA->IDR & GPIO_IDR_ID11)){
+					Execute_Command(0);
+				}
     }
 }
