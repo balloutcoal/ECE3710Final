@@ -361,9 +361,9 @@ int main(void){
 			convertedData[1] = 0;
 		}
 		
-		if(chuckData[2]<482 && chuckData[2] > 0){
+		if(chuckData[2]<350 && chuckData[2] > 0){
 			convertedData[2] = 1;
-		} else if(chuckData[2]>542) {
+		} else if(chuckData[2]>550) {
 			convertedData[2] = 2;
 		} else {
 			convertedData[2] = 0;
@@ -399,17 +399,21 @@ int main(void){
 			convertedData[6] = 0;
 		}
 		
+		sendByte = 0;
 		if(convertedData[1]){
 			sendByte = convertedData[1];
 		} else if(convertedData[0]){
 			sendByte = convertedData[0]+2;
-		} else {
-			sendByte = 0;
 		}
 		
-		sendByte += (convertedData[3] & 0b11) << 3;
-		sendByte += (convertedData[5] & 0b1) << 5;
-		sendByte += (convertedData[6] & 0b1) << 6;
+		if(convertedData[3]){
+			sendByte += (convertedData[3] & 0b11) << 3;
+		} else if(convertedData[2]){
+			sendByte += ((convertedData[2] & 0b11) + 2) << 3; 
+		}
+		
+		sendByte += (convertedData[5] & 0b1) << 6;
+		sendByte += (convertedData[6] & 0b1) << 7;
 		
 		while(!(USART1->ISR & USART_ISR_TXE))
 			; //wait until transmit is empty
@@ -420,29 +424,7 @@ int main(void){
 	};
 }
 
-/*
-void USART2_IRQHandler(void){
-	if(USART2->ISR & USART_ISR_RXNE) {
-		uint8_t buffer = USART2->RDR;
-		if(buffer == 't' || buffer == 'T'){
-			
-			
-			// Extract and send units digit
-			while(!(USART2->ISR & USART_ISR_TXE));
-			USART2->TDR = (chuckData[5] & 0x1) + '0';
-			
-			// Send carriage return and newline for proper PuTTY formatting
-			while(!(USART2->ISR & USART_ISR_TXE));
-			USART2->TDR = '\r';
-			while(!(USART2->ISR & USART_ISR_TXE));
-			USART2->TDR = '\n';
-			
-			while(!(USART2->ISR & USART_ISR_TC));
-			USART2->ICR = USART_ICR_TCCF; // Clear transmission complete flag
-		}
-	}
-}
-*/
+
 
 
 
