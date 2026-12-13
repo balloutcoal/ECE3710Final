@@ -20,9 +20,9 @@
 #define STEP2_MASK ((1U << 4) | (1U << 5) | (1U << 6) | (1U << 7))
 #define STEP3_MASK ((1U << 8) | (1U << 9) | (1U << 10) | (1U << 11)) //TODO
 
-#define SWIVEL_MAX 2000
-#define EXTEND_MAX_POS 2500
-#define EXTEND_MAX_NEG -2500
+#define SWIVEL_MAX 1600
+#define EXTEND_MAX_POS 525
+#define EXTEND_MAX_NEG -1400
 
 #define MOTOR_DIV 450;
 
@@ -257,7 +257,7 @@ void USART1_IRQHandler(void){
 
 void SysTickInit(){
 	SysTick->CTRL = 0;
-	SysTick->LOAD = 39999U;
+	SysTick->LOAD = 31999U;
 	NVIC_SetPriority(SysTick_IRQn, (1<<__NVIC_PRIO_BITS) - 1);
 	SysTick->VAL = 0;
 	SysTick->CTRL |= SysTick_CTRL_CLKSOURCE_Msk;
