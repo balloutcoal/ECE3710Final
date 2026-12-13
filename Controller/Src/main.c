@@ -5,7 +5,9 @@
     Board: STM32L476RGT
     Interface: HiLetgo HC-05 Wireless Bluetooth RF Transciever
     Clock: HSI16
-    Pins: PA9 (TX) PA10 (RX)
+    Pins: 
+		- Bluetooth Transciever: PA9-PA10 (TX-RX)
+		- Wii Nunchuck Adapter:	 PB6-PB7
 */
 
 
