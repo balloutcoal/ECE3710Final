@@ -3,9 +3,12 @@
     Interface: HC-05 Bluetooth (Slave mode) on USART1 (PA9 TX, PA10 RX, 9600 baud)
     Clock: HSI16 (16 MHz)
     Outputs:
-      - L298N drive:      PB0-PB3 
-      - Stepper 1 (arm):  PC0-PC3 
-      - Stepper 2 (claw): PC4-PC7 
+      - L298N driver:      				PB0-PB3 
+      - Stepper 1 (arm-base):  			PC0-PC3 
+      - Stepper 2 (arm-elbow): 			PC4-PC7 
+			- Stepper 3 (arm-swivel):	PC8-PC11
+			- Bluetooth Transciever:	PA9-PA10
+			- Servo:					PA8
 */
 
 //#define STM32L476xx
@@ -15,16 +18,37 @@
 #define DRIVE_MASK ((1U << 0) | (1U << 1) | (1U << 2) | (1U << 3))
 #define STEP1_MASK ((1U << 0) | (1U << 1) | (1U << 2) | (1U << 3))
 #define STEP2_MASK ((1U << 4) | (1U << 5) | (1U << 6) | (1U << 7))
+#define STEP3_MASK ((1U << 8) | (1U << 9) | (1U << 10) | (1U << 11)) //TODO
 
-const uint8_t FULL_STEP_SEQ[4] = {
-    0x01U, // 0001
-    0x02U, // 0010
-    0x04U, // 0100
-    0x08U  // 1000
+#define SWIVEL_MAX 2000
+#define EXTEND_MAX_POS 2500
+#define EXTEND_MAX_NEG -2500
+
+#define MOTOR_DIV 450;
+
+
+const uint8_t FULL_STEP_SEQ[8] = {
+    0x08,
+    0x04,
+	  0x02,
+		0x01
 };
 
-uint8_t step1_idx = 0U;
-uint8_t step2_idx = 0U;
+const uint8_t REV_STEP_SEQ[4] = {
+    0x01,
+    0x02,
+    0x04,
+    0x08
+};
+
+uint8_t step1_idx = 0U; //arm-base
+uint8_t step2_idx = 0U; //arm-stepper
+uint8_t step3_idx = 0U; //arm-swivel
+
+int extend_bounds = 0; //arm-base,elbow - all the way back
+int swivel_bounds = 0; //arm-swivel - centered
+
+int motor_divider = 0;
 
 volatile uint8_t bt_rx_byte = 0U;
 volatile uint8_t data_flag = 0U;
@@ -37,16 +61,18 @@ void SystemClock_HSI16(void){
 void Motors_GPIO_Init(void){
     RCC->AHB2ENR |= (RCC_AHB2ENR_GPIOBEN | RCC_AHB2ENR_GPIOCEN);
 
-    /* PB0-PB3 outputs for motors */
+    /* PB0-PB3 outputs for wheel motors */
     GPIOB->MODER &= ~(GPIO_MODER_MODE0 | GPIO_MODER_MODE1 | GPIO_MODER_MODE2 | GPIO_MODER_MODE3);
     GPIOB->MODER |=  (GPIO_MODER_MODE0_0 | GPIO_MODER_MODE1_0 | GPIO_MODER_MODE2_0 | GPIO_MODER_MODE3_0);
     GPIOB->ODR &= ~DRIVE_MASK;
 
-    /* PC0-PC7 outputs for Stepper 1 (arm) and Stepper 2 (claw) */
+    /* PC0-PC11 outputs for Stepper 1 (arm-base), Stepper 2 (arm-elbow), and Stepper 3 (arm-swivel) */
     GPIOC->MODER &= ~(GPIO_MODER_MODE0 | GPIO_MODER_MODE1 | GPIO_MODER_MODE2 | GPIO_MODER_MODE3 |
-                       GPIO_MODER_MODE4 | GPIO_MODER_MODE5 | GPIO_MODER_MODE6 | GPIO_MODER_MODE7);
+                       GPIO_MODER_MODE4 | GPIO_MODER_MODE5 | GPIO_MODER_MODE6 | GPIO_MODER_MODE7
+											 | GPIO_MODER_MODE8 | GPIO_MODER_MODE9 | GPIO_MODER_MODE10 | GPIO_MODER_MODE11);
     GPIOC->MODER |=  (GPIO_MODER_MODE0_0 | GPIO_MODER_MODE1_0 | GPIO_MODER_MODE2_0 | GPIO_MODER_MODE3_0 |
-                       GPIO_MODER_MODE4_0 | GPIO_MODER_MODE5_0 | GPIO_MODER_MODE6_0 | GPIO_MODER_MODE7_0);
+                       GPIO_MODER_MODE4_0 | GPIO_MODER_MODE5_0 | GPIO_MODER_MODE6_0 | GPIO_MODER_MODE7_0
+											| GPIO_MODER_MODE8_0 | GPIO_MODER_MODE9_0 | GPIO_MODER_MODE10_0 | GPIO_MODER_MODE11_0);
     GPIOC->ODR &= ~(STEP1_MASK | STEP2_MASK);
 }
 
@@ -103,36 +129,64 @@ void USART1_WriteChar(char c){
     USART1->TDR = (uint8_t)c;
 }
 
-void Step_Arm(int8_t dir){
-    if(dir > 0){
-        step1_idx = (step1_idx + 1U) & 0x03U;
-    } else if(dir < 0){
-        step1_idx = (step1_idx + 3U) & 0x03U;
+void Step_Arm_Base(int8_t dir){
+    if(dir > 0 && extend_bounds < EXTEND_MAX_POS){ //forwards
+      step1_idx = (step1_idx + 1U) & 0x03U;
+			extend_bounds++;
+    } else if(dir < 0){ //backwards
+      step1_idx = (step1_idx + 3U) & 0x03U;
+			extend_bounds--;
     }
     GPIOC->ODR = (GPIOC->ODR & ~STEP1_MASK) | (FULL_STEP_SEQ[step1_idx] & STEP1_MASK);
 }
 
-void Step_Claw(int8_t dir){
-    if(dir > 0){
-        step2_idx = (step2_idx + 1U) & 0x03U;
-    } else if(dir < 0){
-        step2_idx = (step2_idx + 3U) & 0x03U;
-    }
-    GPIOC->ODR = (GPIOC->ODR & ~STEP2_MASK) | ((FULL_STEP_SEQ[step2_idx] << 4) & STEP2_MASK);
+void Step_Arm_Elbow(int8_t dir){
+		if(dir > 0){ //forwards
+			step2_idx = (step2_idx + 3U) & 0x03U;
+			extend_bounds++;
+		} else if(dir < 0 && extend_bounds > EXTEND_MAX_NEG){ //backwards
+			step2_idx = (step2_idx + 1U) & 0x03U;
+			extend_bounds--;
+		}
+		GPIOC->ODR = (GPIOC->ODR & ~STEP2_MASK) | (FULL_STEP_SEQ[step2_idx]<<4 & STEP2_MASK);
 }
 
-void Release_Arm(void){
+void Step_Arm(int8_t dir){
+	if(extend_bounds > 0) Step_Arm_Base(dir);
+	else Step_Arm_Elbow(dir);
+}
+
+void Step_Arm_Swivel(int8_t dir){
+	uint32_t move = 0;
+		if(dir > 0 && swivel_bounds > -SWIVEL_MAX){ //left
+			step3_idx = (step3_idx + 1U) & 0x03;
+			move = (REV_STEP_SEQ[step3_idx]<<8 & STEP3_MASK);
+			swivel_bounds--;
+		} else if(dir < 0 && swivel_bounds < SWIVEL_MAX){ //right
+			step3_idx = (step3_idx + 1U) & 0x03;
+			swivel_bounds++;
+			move = (FULL_STEP_SEQ[step3_idx]<<8 & STEP3_MASK);
+		}
+		GPIOC->ODR = (GPIOC->ODR & ~STEP3_MASK) | move;
+		
+}
+
+void Release_Arm_Base(void){
     GPIOC->ODR &= ~STEP1_MASK;
 }
 
-void Release_Claw(void){
+void Release_Arm_Elbow(void){
     GPIOC->ODR &= ~STEP2_MASK;
+}
+
+void Release_Arm_Swivel(void){
+		GPIOC->ODR &= ~STEP3_MASK;
 }
 
 void Execute_Command(uint8_t cmd){
     uint8_t drive_bits = cmd & 0x07;         // bits [2:0]
-    uint8_t arm_bits   = (cmd >> 3) & 0x03;  // bits [4:3]
-    uint8_t claw_bits  = (cmd >> 5) & 0x03;  // bits [6:5]
+    uint8_t arm_bits   = (cmd >> 3) & 0x07;  // bits [4:3]
+    uint8_t claw_bits  = (cmd >> 6) & 0x03;  // bits [6:5]
 
     /*Drive wheels (PB0..PB3) */
     GPIOB->ODR &= ~DRIVE_MASK;
@@ -154,33 +208,40 @@ void Execute_Command(uint8_t cmd){
             break;
     }
 
-    /*Arm stepper (PC0..PC3) */
+    /*Arm-Base stepper (PC0..PC3) */
+		/*Arm_Swivel stepper (PC8..PC11) */
     switch(arm_bits){
-        case 0x01U: // raise arm (CCW)
+        case 0x01U: // raise arm (CCW) TODO FIX
             Step_Arm(-1);
             break;
-        case 0x02U: // lower arm (CW)
+        case 0x02U: // lower arm (CW) TODO FIX
             Step_Arm(1);
             break;
+				case 0x03U: // left rotate arm-swivel
+						Step_Arm_Swivel(1);
+						break;
+				case 0x04U: // right rotate arm-swivel
+						Step_Arm_Swivel(-1);
+						break;
         case 0x00U:
         default:
-            Release_Arm();
+            Release_Arm_Base();
+						Release_Arm_Elbow();
+						Release_Arm_Swivel();
             break;
     }
-
-    /*Claw stepper (PC4..PC7) */
-    switch(claw_bits){
-        case 0x01U: // open claw (CW)
-            Step_Claw(1);
-            break;
-        case 0x02U: // close claw (CCW)
-            Step_Claw(-1);
-            break;
-        case 0x00U:
-        default:
-            Release_Claw();
-            break;
-    }
+		
+		switch(claw_bits){
+			case 0x1: //open
+				TIM1->CCR1 = 54;
+				break;
+			case 0x2: //close
+				TIM1->CCR1 = 38;
+				break;
+			default:
+				break;
+		}
+		
 }
 
 void USART1_IRQHandler(void){
@@ -193,18 +254,74 @@ void USART1_IRQHandler(void){
     }
 }
 
+
+void SysTickInit(){
+	SysTick->CTRL = 0;
+	SysTick->LOAD = 39999U;
+	NVIC_SetPriority(SysTick_IRQn, (1<<__NVIC_PRIO_BITS) - 1);
+	SysTick->VAL = 0;
+	SysTick->CTRL |= SysTick_CTRL_CLKSOURCE_Msk;
+	SysTick->CTRL |= SysTick_CTRL_TICKINT_Msk;
+	SysTick->CTRL |= SysTick_CTRL_ENABLE_Msk;
+}
+
+void TIM1_Init(){
+	RCC->APB2ENR |= RCC_APB2ENR_TIM1EN;
+	
+	//configure pa9 and pa10 to alternate function mode
+  GPIOA->MODER &= ~(GPIO_MODER_MODE8);
+  GPIOA->MODER |= (GPIO_MODER_MODE8_1);
+    
+  //set high speed to pins
+  GPIOA->OSPEEDR &= ~(GPIO_OSPEEDR_OSPEED8);
+	
+	GPIOA->PUPDR &= ~(GPIO_PUPDR_PUPD8);
+  
+  //set TIM1_CH1
+  GPIOA->AFR[1] &= ~0x0000000F;
+  GPIOA->AFR[1] |= 0x00000001;
+	
+	TIM1->CR1 &= ~TIM_CR1_DIR;
+	
+	TIM1->PSC = 159;
+	
+	TIM1->ARR = 499;
+	
+	TIM1->CCMR1 &= ~TIM_CCMR1_OC1M;
+	
+	TIM1->CCMR1 |= TIM_CCMR1_OC1M_1 | TIM_CCMR1_OC1M_2;
+	
+	TIM1->CCMR1 |= TIM_CCMR1_OC1PE;
+	
+	TIM1->CCER &= ~TIM_CCER_CC1NP;
+	
+	TIM1->CCER |= TIM_CCER_CC1NE | TIM_CCER_CC1E;
+	
+	TIM1->BDTR |= TIM_BDTR_MOE;
+	
+	TIM1->CCR1 = 38;
+
+	
+	TIM1->CR1 |= TIM_CR1_CEN;
+	
+	
+}
+
 int main(void){
     SystemClock_HSI16();
     Motors_GPIO_Init();
     USART1_Init();
+		SysTickInit();
+		TIM1_Init();
 
-    while(1){
-        if(data_flag) {//if data and connected
-            data_flag = 0U;
-            Execute_Command(bt_rx_byte);
-        } 
-				if (!(GPIOA->IDR & GPIO_IDR_ID11)){
-					Execute_Command(0);
-				}
-    }
+    while(1);
+}
+
+
+void SysTick_Handler(void) {
+	if (!(GPIOA->IDR & GPIO_IDR_ID11)){
+		Execute_Command(0);
+	} else {
+		Execute_Command(bt_rx_byte);
+	}
 }
