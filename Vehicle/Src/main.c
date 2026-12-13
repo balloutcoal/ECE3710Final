@@ -2,13 +2,13 @@
     Board: STM32L476RG (Slave / Car)
     Interface: HC-05 Bluetooth (Slave mode) on USART1 (PA9 TX, PA10 RX, 9600 baud)
     Clock: HSI16 (16 MHz)
-    Outputs:
-      - L298N driver:      				PB0-PB3 
-      - Stepper 1 (arm-base):  			PC0-PC3 
-      - Stepper 2 (arm-elbow): 			PC4-PC7 
-			- Stepper 3 (arm-swivel):	PC8-PC11
+    Pins:
+      - L298N driver:      			PB0-PB3 
+      - Stepper 1 (arm-base):  	PC0-PC3 
+      - Stepper 2 (arm-elbow): 	PC4-PC7 
+			- Stepper 3 (arm-swivel): PC8-PC11
 			- Bluetooth Transciever:	PA9-PA10
-			- Servo:					PA8
+			- Servo:									PA8
 */
 
 //#define STM32L476xx
